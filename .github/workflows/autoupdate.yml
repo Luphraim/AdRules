@@ -1,33 +1,122 @@
 name: Update Rules
+
 on:
   schedule:
+    # 每天北京时间 00:00 (UTC 16:00) 自动更新
     - cron: "0 16 * * *"
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      force_build:
+        description: "跳过 25% 环比骤降熔断（精简上游清单后首次构建时勾选）"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-rules-release
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout main
         uses: actions/checkout@v4
 
-      - name: Run deduplication script
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
         run: |
-          bash ./utils/deduplication.sh
-          mkdir -p public
-          mv filter.txt filter-lite.txt adguard.txt adguard-element.txt adguard-dns.txt dns.txt hosts public/
-          cp README.md public/
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Fetch previous release baseline
+        id: baseline
+        shell: bash
+        run: |
+          mkdir -p .cache
+          if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
+            git fetch --depth=1 origin +refs/heads/release:refs/remotes/origin/release
+            echo "has_release=true" >> "$GITHUB_OUTPUT"
+            if git show origin/release:metrics.json > .cache/prev-metrics.json 2>/dev/null; then
+              echo "Loaded previous metrics.json from release branch."
+            else
+              rm -f .cache/prev-metrics.json
+              echo "No metrics.json found in existing release branch (first migration run)."
+            fi
+          else
+            echo "has_release=false" >> "$GITHUB_OUTPUT"
+            echo "Release branch does not exist yet."
+          fi
+
+      - name: Build filter lists
+        env:
+          FORCE_BUILD: ${{ inputs.force_build && '1' || '0' }}
+          PREV_METRICS_PATH: ${{ github.workspace }}/.cache/prev-metrics.json
+        run: npm run build
+
+      - name: Check for rule or README changes
+        id: diff
+        shell: bash
+        run: |
+          DATE_CN=$(TZ='Asia/Shanghai' date +'%Y-%m-%d %H:%M:%S')
+          echo "date_cn=${DATE_CN}" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ steps.baseline.outputs.has_release }}" != "true" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=false
+          for f in filter.txt filter-lite.txt adguard.txt adguard-element.txt adguard-dns.txt dns.txt hosts; do
+            if ! git cat-file -e "origin/release:${f}" 2>/dev/null; then
+              CHANGED=true
+              break
+            fi
+            if ! diff -u \
+              <(git show "origin/release:${f}" | grep -vE '^[!#] Version:') \
+              <(grep -vE '^[!#] Version:' "dist/${f}") >/dev/null 2>&1; then
+              CHANGED=true
+              break
+            fi
+          done
+
+          if [ "$CHANGED" = "false" ] && [ -f dist/README.md ]; then
+            if ! git cat-file -e "origin/release:README.md" 2>/dev/null || \
+               ! diff -u \
+                 <(git show "origin/release:README.md" | grep -vF '> 最后更新时间：') \
+                 <(grep -vF '> 最后更新时间：' dist/README.md) >/dev/null 2>&1; then
+              CHANGED=true
+            fi
+          fi
+
+          echo "changed=${CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "Content changed: ${CHANGED}"
 
       - name: Deploy to Release Branch
+        if: steps.diff.outputs.changed == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: release
-          publish_dir: ./public
+          publish_dir: ./dist
           force_orphan: true
           keep_files: false
+          commit_message: "chore(rules): update at ${{ steps.diff.outputs.date_cn }} (GMT+8)"
           user_name: "github-actions[bot]"
-          user_email: "github-actions[bot]@users.noreply.github.com"
+          user_email: "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,50 +1,124 @@
 # AdKiller
 
-### 说明
+## 项目说明
 
-本规则仅用于个人自用，参考了 [Cats-Team](https://github.com/Cats-Team)/[AdRules](https://github.com/Cats-Team/AdRules) 的脚本，出于对上游规则列表及使用途径的个人需求，对其进行自定义配置与修改。项目通过 Github-Actions 自动提交更新。
+本规则仅用于个人自用。早期参考了 [Cats-Team/AdRules](https://github.com/Cats-Team/AdRules) 的分类思路，并结合个人使用场景进行定制化筛选、语法转换与分层编译。
 
-个人使用对象分别为：PC 端的 uBlock Origin，移动端的 Adguard 及 via，DNS 层面的 Adguard Home，对其他使用方式未作适配，如有需求，可自行调整。
+项目通过 GitHub Actions 每日自动构建，并以孤儿提交方式发布至 `release` 分支（保持仓库体积精简）。
 
-移动端 AdGuard 推荐 AdGuard-DNS 和 AdGuard-Element 结合使用，不想开 DNS 过滤的只订阅 AdGuard 即可。
+主要面向以下使用环境：
 
-- 2023.6.14 更新：AdGuard for Android 更新 4.0 稳定版，建议把“烦人元素拦截”全部打开，跟踪保护选择“隐私保护级别——高”。故规则里相应上游规则也一并删除了，以作精简。更新了一部分上游规则列表。
-- 2024.8.8 更新：AdGuard For Android由于耗电、网络延迟等因素，已不再使用，随缘检测上游规则有效性。
-- 2025.2.25 更新：检测上游规则有效性，更新合并去重脚本。PS：本仓库只负责上游脚本的合并去重，规则有问题的建议向对应上游仓库提交。
-- 2026.1.30 更新：检测上游规则有效性，重构规则分类与合并脚本，修复高级网络规则丢失问题，优化体积。
+- **PC 端：** uBlock Origin、桌面端 AdGuard
+- **移动端：** AdGuard for Android、Via / Vivaldi / X Browser / Alook 等轻量浏览器
+- **DNS 层：** AdGuard Home、软路由 DNS、系统 Hosts
 
-### 规则说明
+### 使用建议
 
+- **移动端 AdGuard：** 推荐订阅 **AdGuard-DNS + AdGuard-Element** 组合；如果不启用 DNS 过滤模块，仅订阅 **AdGuard** 综合规则即可。
+- **AdGuard Home 等 AdBlock 语法 DNS 服务端：** 推荐优先订阅 **AdGuard-DNS**，内置反转域名 Trie 子域名压缩及必要的 `@@` 放行例外，误杀率更低。
+- **纯域名 DNS / 代理分流：** 请使用 **DNSFilter**。
+- **系统 Hosts / AdAway：** 请使用 **Hosts**（保留完整精确子域名；Windows 用户若遇到解析卡顿，建议关闭 `Dnscache` 服务或改用 DNS 方案）。
 
-| 名称            | 描述                                                           | 订阅                                                                                   |
-| --------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| AdGuard         | 推荐用于移动端 AdGuard，主要为 Adguard For Android             | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/adguard.txt)         |
-| AdKiller        | 推荐用于 PC 端浏览器，如 AdGuard, Ublock Origin, AdBlock 等    | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/filter.txt)          |
-| AdKiller-Lite   | 推荐用于移动端轻量浏览器，如 via, Vivaldi, X Browser, ALook 等 | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/filter-lite.txt)     |
-| DNSFilter       | 适用于 AdGuard Home 及各类路由器的 DNS 拦截                    | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/dns.txt)             |
-| Hosts           | 广告过滤 hosts ，可直接替换系统 hosts 文件，重定向至 0.0.0.0   | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/hosts)               |
-| AdGuard-DNS     | AdGuard 的 DNS 提取规则，适用于 AdGuard 的 DNS 模块            | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/adguard-dns.txt)     |
-| AdGuard-Element | AdGuard 的元素提取规则，适用于 AdGuard 的内容拦截模块          | [Link](https://raw.githubusercontent.com/Luphraim/AdRules/release/adguard-element.txt) |
+---
 
-### 上游规则
+## 规则订阅
 
+<!-- STATS:START -->
+> 最后更新时间：`构建后自动生成`
 
-| 组分类                                          | 包含的核心规则库                                                                                                                                                                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **UBLOCK 专属规则**                             | `uBlock filters` (含 Base, Badware, Privacy, Quick-fixes, Unbreak 等)<br>`Annoyances` (基础, 其他, Cookies)<br>`uBO Link Shorteners`<br>`ClearURLs` (去除跟踪尾巴)<br>`LegitimateURLShortener`                            |
-| **ADGUARD 专属规则**                            | `AdGuard 基础过滤器` (Web / Android)<br>`AdGuard 防跟踪保护`<br>`AdGuard 社交媒体`<br>`AdGuard 恼人广告`<br>`AdGuard 中文过滤器` (Web / Android)<br>`URL 跟踪过滤器`                                                      |
-| **通用 ABP 桌面端**<br>*(分发至 PC)*            | `halflife-pc` (合并乘风视频、Easylist、EasyPrivacy等)<br>`halflife-edentw` (防反广告拦截)<br>`乘风视频过滤规则` & `乘风通用过滤规则`                                                                                      |
-| **通用 ABP 移动端**<br>*(分发至 移动端及 Lite)* | `ADgk` (坂本大佬 - 去除各种繁杂广告)<br>`百度超级净化` (坂本大佬)<br>`主要去除手机盗版网站广告` (大萌主)<br>`去 APP 下载广告规则`<br>`AWAvenue-Ads-Rule` (秋风广告规则)<br>`halflife-mobile`<br>`uBlock filters - Mobile` |
-| **DNS 过滤规则**<br>*(分发至 DNS)*              | `Anti-AD for AdGuardHome` (泛用性极佳)<br>`AdGuard DNS filter`<br>`AdRules DNS`<br>`HostsVN adservers-all`<br>`urlhaus-filter-agh-online`<br>`LWJ's black list`<br>`Smart-TV AGH`                                         |
-| **HOSTS 过滤**<br>*(提取纯域名)*                | `大圣净化规则`<br>`NoCoin adblock list`<br>`yhosts` (智能设备专用)<br>`HostsVN`                                                                                                                                           |
-| **白名单规则**                                  | `AdGuard Chinese Filters allowlist`<br>`GOODBYEADS allow`<br>`LWJ's white list`                                                                                                                                           |
-| **本地自定义**                                  | `rules/mod/static.txt` (自行添加在本地的自定义规则)                                                                                                                                                                       |
+| 名称 | 适用场景与特点 | 规则数 | 文件大小 | 订阅链接 |
+| :--- | :--- | ---: | ---: | :---: |
+| **AdGuard** | 推荐用于移动端 AdGuard，含网络、元素与白名单综合规则，经 AST 自动转换。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/adguard.txt) |
+| **AdKiller** | 推荐用于 PC 端浏览器（uBlock Origin、桌面端 AdGuard 等完整引擎）。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/filter.txt) |
+| **AdKiller-Lite** | 推荐用于移动端轻量浏览器（Via、Vivaldi、X Browser、Alook 等），仅保留基础 CSS 与通用网络修饰符。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/filter-lite.txt) |
+| **AdGuard-DNS** | 推荐用于 AdGuard Home 及 AdGuard DNS 模块，AdBlock 语法，含子域名压缩与 `@@` 例外放行。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/adguard-dns.txt) |
+| **AdGuard-Element** | 适用于 AdGuard 内容拦截模块，含元素隐藏、脚本注入及 `$elemhide` 例外，建议搭配 AdGuard-DNS 使用。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/adguard-element.txt) |
+| **DNSFilter** | 纯域名格式，适用于仅支持域名列表的路由器 DNS / 代理分流工具。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/dns.txt) |
+| **Hosts** | 标准 `0.0.0.0` 格式，保留完整精确子域名，可直接替换系统 Hosts 文件。 | - | - | [订阅](https://raw.githubusercontent.com/Luphraim/AdRules/release/hosts) |
+<!-- STATS:END -->
 
-### 推荐项目
+---
 
-以下推荐一些比较成熟的规则整合项目，主要面向中文过滤：
+## 上游规则清单
 
-- [anti-AD](https://anti-ad.net/)
-- [Cats-Team / AdRules](https://github.com/Cats-Team/AdRules)
-- [NEO DEV HOST](https://github.com/neodevpro/neodevhost)
-- [halflife-list](https://github.com/sbwml/halflife-list)
+所有上游源均声明在 [`config/sources.json`](./config/sources.json) 中。**浏览器规则与 DNS 规则默认解耦**（避免将数十万条路由器级域名灌入移动浏览器），仅全局白名单与本地自定义规则跨全端生效。
+
+| 组分类 | 分发目标 | 包含的核心规则库 |
+| :--- | :--- | :--- |
+| **UBLOCK 专属** | `filter.txt` | - `uBlock filters` 官方预编译版：Base、Badware、Privacy、Quick-fixes、Unbreak、Cookies、Annoyances-Others、Link Shorteners<br>- `ClearURLs for uBO`（去除 URL 追踪参数）<br>- `LegitimateURLShortener` |
+| **ADGUARD 专属** | `adguard.txt`<br>`adguard-element.txt` | - `AdGuard Android` 优化通道：Base (`2_optimized`)、Annoyances (`14_optimized`)、URL Tracking (`17_optimized`)、Chinese (`224_optimized`)<br>- *注：已移除体积过大的 `Tracking 3`，建议在客户端开启内置跟踪保护* |
+| **通用 ABP 桌面端** | `filter.txt` | - `halflife-list`：`ad-pc`、`ad-edentw`（防反广告拦截）<br>- 乘风通用过滤规则：`xinggsf/rule` |
+| **通用 ABP 移动端** | `filter.txt`<br>`adguard.txt`<br>`filter-lite.txt` | - `halflife-mobile`<br>- `ADgk`（坂本大佬）、百度超级净化<br>- 大萌主去盗版站广告、去 APP 下载广告规则<br>- `uBlock filters - Mobile`<br>- `AWAvenue-Ads-Rule`（秋风广告规则） |
+| **DNS 层级规则** | `adguard-dns.txt`<br>`dns.txt`<br>`hosts` | - `AWAvenue-Ads-Rule`（秋风广告规则）<br>- `anti-AD`<br>- `AdGuard DNS` 优化版 (`15_optimized`)<br>- `HaGeZi Light`（低误杀国际基础库）<br>- `SmartTV-AGH`<br>- `HostsVN (adservers-all)` |
+| **全局白名单** | 全端生效 | - `AdGuard Chinese Allowlist`<br>- `GOODBYEADS allow`<br>- `LWJ's white list` |
+| **本地自定义** | 全端按语法兼容路由 | - `rules/mod/static.txt`：自行维护的补充拦截、元素与 `@@` 放行规则 |
+
+---
+
+## 本地开发与构建
+
+### 环境要求
+
+- Node.js 22+
+- npm
+
+### 常用命令
+
+```bash
+# 1. 安装依赖（@adguard/hostlist-compiler 与 @adguard/agtree）
+npm install
+
+# 2. 运行单元测试（覆盖 Trie 裁剪、!#if 预处理、Hosts 精确提取与 AST 分流）
+npm test
+
+# 3. 执行完整构建（产物及带实时统计的 README.md 输出至 dist/）
+npm run build
+
+# 4. 本地调试编译逻辑：复用 .cache/sources 缓存，无需重复下载
+USE_CACHE=1 FORCE_BUILD=1 npm run build
+
+# 5. 大幅精简上游源后首次构建，跳过 25% 环比骤降熔断检查
+FORCE_BUILD=1 npm run build
+
+# 6. 网络较慢时可手动降低下载并发数（默认 4）
+DOWNLOAD_CONCURRENCY=2 npm run build
+```
+
+### 目录结构
+
+| 路径 | 说明 |
+| :--- | :--- |
+| `config/sources.json` | 上游订阅源、核心源标记（`required`）、并发超时与熔断阈值配置。 |
+| `rules/mod/static.txt` | 本地自定义规则，支持纯域名、网络规则、元素隐藏与 `@@` 白名单，构建时自动按语法路由。 |
+| `rules/title/` | 7 份产物的规则头模板，其中 `hosts` 使用 `#` 注释，其余使用 `!` 注释。 |
+| `src/build.mjs` | 主入口：编排下载、双引擎编译、熔断校验、产出规则文件与自动回写 `dist/README.md`。 |
+| `src/lib/` | 核心模块：流式下载器（含 CDN 兜底与本地缓存）、`!#if` 预处理器、反转域名 Trie、DNS / 浏览器双编译器与熔断器。 |
+| `test/compiler.test.mjs` | 基于 `node:test` 的核心规则编译与回归测试套件。 |
+| `.github/workflows/update.yml` | 每日北京时间 `00:00`（UTC `16:00`）自动测试、构建，并在规则发生实质变动时孤儿推送至 `release` 分支。 |
+
+---
+
+## 更新日志
+
+- **2023.6.14：** AdGuard for Android 更新 4.0 稳定版，建议开启「烦人元素拦截」并将跟踪保护设为「高」，精简相应重复上游规则。
+- **2024.8.8：** AdGuard for Android 因耗电、网络延迟等因素不再作为主力使用，转为随缘巡检上游规则有效性。
+- **2025.2.25：** 巡检上游规则有效性，更新合并去重脚本。本仓库仅负责上游规则的编译与去重，具体网站误杀或漏拦建议优先向对应上游仓库反馈。
+- **2026.1.30：** 重构规则分类与合并脚本，修复高级网络规则丢失问题，优化产物体积。
+- **2026.12.13：** 架构全面升级为 **Node.js + `@adguard/hostlist-compiler` + `@adguard/agtree`** 双引擎流水线：
+  - **上游重构与瘦身：** 移除停更源与重复套娃源，uAssets 切换至官方预编译 CDN，AdGuard 切换为 Android 优化通道并移除超大的 `Tracking 3`；解耦浏览器端与 DNS 端，引入 `HaGeZi Light` 与秋风规则。
+  - **AST 级编译与精准路由：** 浏览器端引入 AST 语法解析、`!#if / !#elif` 条件编译与跨引擎语法转换；`abp_pc` 仅分发至 PC 端，Lite 端按白名单严格隔离基础 CSS 与通用修饰符。
+  - **DNS / Hosts 分层优化：** DNS 端采用反转域名 Trie 树父子去重并自动补齐严格父域覆盖下的 `@@` 子域例外；Hosts 独立执行精确提取，自动消解 `$badfilter` 且保留完整子域名。
+  - **工程化与发布保护：** 下载器升级为流式空闲超时 + jsDelivr CDN 自动兜底 + `USE_CACHE=1` 本地缓存；接入单元测试、核心源/25% 骤降熔断保护，并自动将实时规则行数与文件大小回写至发布页 `README.md`。
+
+---
+
+## 推荐项目
+
+以下推荐一些活跃且高质量的广告过滤规则项目：
+
+1. [HaGeZi's DNS Blocklists](https://github.com/hagezi/dns-blocklists)
+2. [AWAvenue-Ads-Rule（秋风广告规则）](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)
+3. [anti-AD](https://github.com/privacy-protection-tools/anti-AD)
+4. [Cats-Team / AdRules](https://github.com/Cats-Team/AdRules)
+5. [halflife-list](https://github.com/sbwml/halflife-list)
+6. [217heidai / adblockfilters](https://github.com/217heidai/adblockfilters)

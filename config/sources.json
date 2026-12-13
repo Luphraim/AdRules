@@ -1,0 +1,68 @@
+{
+  "settings": {
+    "concurrency": 4,
+    "retries": 3,
+    "idleTimeoutMs": 30000,
+    "maxTotalMs": 180000,
+    "maxNonRequiredFailures": 2,
+    "maxDropRatio": 0.25,
+    "injectDnsToBrowser": false,
+    "minLines": {
+      "filter.txt": 30000,
+      "filter-lite.txt": 10000,
+      "adguard.txt": 30000,
+      "adguard-element.txt": 5000,
+      "adguard-dns.txt": 50000,
+      "dns.txt": 50000,
+      "hosts": 50000
+    }
+  },
+  "groups": {
+    "ublock": [
+      { "name": "ubo-filters", "url": "https://ublockorigin.github.io/uAssets/filters/filters.txt", "required": true },
+      { "name": "ubo-badware", "url": "https://ublockorigin.github.io/uAssets/filters/badware.txt", "required": true },
+      { "name": "ubo-privacy", "url": "https://ublockorigin.github.io/uAssets/filters/privacy.txt", "required": true },
+      { "name": "ubo-quick-fixes", "url": "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt", "required": false },
+      { "name": "ubo-unbreak", "url": "https://ublockorigin.github.io/uAssets/filters/unbreak.txt", "required": true },
+      { "name": "ubo-annoyances-cookies", "url": "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt", "required": false },
+      { "name": "ubo-annoyances-others", "url": "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt", "required": false },
+      { "name": "ubo-link-shorteners", "url": "https://ublockorigin.github.io/uAssets/filters/ubo-link-shorteners.txt", "required": false },
+      { "name": "clear-urls-ubo", "url": "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/ClearURLs%20for%20uBo/clear_urls_uboified.txt", "required": false },
+      { "name": "legitimate-url-shortener", "url": "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/LegitimateURLShortener.txt", "required": false }
+    ],
+    "adguard": [
+      { "name": "adg-base", "url": "https://filters.adtidy.org/android/filters/2_optimized.txt", "required": true },
+      { "name": "adg-annoyances", "url": "https://filters.adtidy.org/android/filters/14_optimized.txt", "required": false },
+      { "name": "adg-url-tracking", "url": "https://filters.adtidy.org/android/filters/17_optimized.txt", "required": false },
+      { "name": "adg-chinese", "url": "https://filters.adtidy.org/android/filters/224_optimized.txt", "required": true }
+    ],
+    "abp_pc": [
+      { "name": "halflife-pc", "url": "https://raw.githubusercontent.com/sbwml/halflife-list/master/ad-pc.txt", "required": true },
+      { "name": "halflife-edentw", "url": "https://raw.githubusercontent.com/sbwml/halflife-list/master/ad-edentw.txt", "required": false },
+      { "name": "xinggsf-rule", "url": "https://raw.githubusercontent.com/xinggsf/Adblock-Plus-Rule/master/rule.txt", "required": false }
+    ],
+    "abp_mobile": [
+      { "name": "halflife-mobile", "url": "https://raw.githubusercontent.com/sbwml/halflife-list/master/ad.txt", "required": true },
+      { "name": "adgk", "url": "https://raw.githubusercontent.com/banbendalao/ADgk/master/ADgk.txt", "required": false },
+      { "name": "kill-baidu-ad", "url": "https://raw.githubusercontent.com/banbendalao/ADgk/master/kill-baidu-ad.txt", "required": false },
+      { "name": "jiekou-ad", "url": "https://raw.githubusercontent.com/damengzhu/banad/main/jiekouAD.txt", "required": false },
+      { "name": "no-app-download", "url": "https://raw.githubusercontent.com/Noyllopa/NoAppDownload/master/NoAppDownload.txt", "required": false },
+      { "name": "ubo-mobile", "url": "https://ublockorigin.github.io/uAssets/filters/filters-mobile.txt", "required": false },
+      { "name": "awavenue-mobile", "url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/AWAvenue-Ads-Rule.txt", "required": false }
+    ],
+    "dns": [
+      { "name": "awavenue", "url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/AWAvenue-Ads-Rule.txt", "type": "adblock", "required": true },
+      { "name": "anti-ad", "url": "https://raw.githubusercontent.com/privacy-protection-tools/anti-AD/master/anti-ad-easylist.txt", "type": "adblock", "required": true },
+      { "name": "adguard-dns-opt", "url": "https://filters.adtidy.org/android/filters/15_optimized.txt", "type": "adblock", "required": true },
+      { "name": "hagezi-light", "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt", "type": "adblock", "required": true },
+      { "name": "smarttv-agh", "url": "https://raw.githubusercontent.com/Perflyst/PiHoleBlocklist/master/SmartTV-AGH.txt", "type": "adblock", "required": false },
+      { "name": "hostsvn-adservers", "url": "https://raw.githubusercontent.com/bigdargon/hostsVN/master/filters/adservers-all.txt", "type": "adblock", "required": false }
+    ],
+    "hosts": [],
+    "allow": [
+      { "name": "adg-cn-allow", "url": "https://raw.githubusercontent.com/AdguardTeam/AdguardFilters/master/ChineseFilter/sections/allowlist.txt", "required": true },
+      { "name": "goodbyeads-allow", "url": "https://raw.githubusercontent.com/8680/GOODBYEADS/master/data/rules/allow.txt", "required": false },
+      { "name": "lwj-white", "url": "https://raw.githubusercontent.com/liwenjie119/adg-rules/master/white.txt", "required": false }
+    ]
+  }
+}
