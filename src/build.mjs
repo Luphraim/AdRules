@@ -34,6 +34,11 @@ const ARTIFACT_META = [
     desc: '推荐用于移动端轻量浏览器（Via、Vivaldi、X Browser、Alook 等），仅保留基础 CSS 与通用网络修饰符。',
   },
   {
+    file: 'filter-ubol.txt',
+    name: 'AdKiller-uBOL',
+    desc: '专供 uBlock Origin Lite (MV3) 外部订阅的轻量中文增量规则，已剔除非受信任源语法与 MV2 修饰符。',
+  },
+  {
     file: 'adguard-dns.txt',
     name: 'AdGuard-DNS',
     desc: '推荐用于 AdGuard Home 及 AdGuard DNS 模块，AdBlock 语法，含子域名压缩与 `@@` 例外放行。',
@@ -201,6 +206,7 @@ async function main() {
   const artifacts = {
     'filter.txt': browserResult.filterRules,
     'filter-lite.txt': browserResult.filterLiteRules,
+    'filter-ubol.txt': browserResult.filterUbolRules,
     'adguard.txt': browserResult.adguardRules,
     'adguard-element.txt': browserResult.adguardElementRules,
     'adguard-dns.txt': dnsResult.adguardDnsRules,

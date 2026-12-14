@@ -12,6 +12,7 @@ import { preprocessLines } from './preprocessor.mjs';
 const PURE_BLOCK_RE = /^\|\|([a-z0-9._-]+)\^$/i;
 const PURE_ALLOW_RE = /^@@\|\|([a-z0-9._-]+)\^$/i;
 const BADFILTER_RE = /^\|\|([a-z0-9._-]+)\^\$badfilter$/i;
+const TRUSTED_SCRIPTLET_RE = /^(?:\+js|script:inject)\(\s*['"]?trusted-/i;
 
 // Lite 端明确允许的通用网络修饰符白名单
 const LITE_ALLOWED_MODIFIERS = new Set([
@@ -32,6 +33,45 @@ const LITE_ALLOWED_MODIFIERS = new Set([
   'elemhide',
   'generichide',
   'match-case',
+]);
+
+// uBOL (MV3 DNR) 自定义订阅安全兼容的网络修饰符白名单
+const UBOL_ALLOWED_MODIFIERS = new Set([
+  'third-party',
+  '3p',
+  'first-party',
+  '1p',
+  'script',
+  'image',
+  'stylesheet',
+  'css',
+  'xmlhttprequest',
+  'xhr',
+  'subdocument',
+  'frame',
+  'media',
+  'font',
+  'object',
+  'other',
+  'ping',
+  'websocket',
+  'popup',
+  'all',
+  'domain',
+  'from',
+  'to',
+  'denyallow',
+  'important',
+  'document',
+  'doc',
+  'elemhide',
+  'ehide',
+  'generichide',
+  'ghide',
+  'specifichide',
+  'shide',
+  'match-case',
+  'removeparam',
 ]);
 
 // AdGuard 内容拦截模块需同步收录的反隐藏例外修饰符
@@ -58,6 +98,13 @@ const ADG_ONLY_NET_MODIFIERS = new Set([
   'jsonprune',
 ]);
 
+// uBO 受信任来源专属网络修饰符（第三方订阅会被标红报错）
+const UBO_TRUSTED_ONLY_NET_MODIFIERS = new Set([
+  'replace',
+  'uritransform',
+  'urlskip',
+]);
+
 // AdGuard 不兼容的 uBO 专属网络修饰符
 const UBO_ONLY_NET_MODIFIERS = new Set([
   '1p',
@@ -71,6 +118,7 @@ const UBO_ONLY_NET_MODIFIERS = new Set([
   'shide',
   'redirect-rule',
   'uritransform',
+  'urlskip',
   'from',
   'to',
   'method',
@@ -96,14 +144,14 @@ function safeParseRule(line, cache) {
   return node;
 }
 
-function getModifierNames(networkNode) {
-  const children = networkNode.modifiers?.children ?? [];
-  return children.map((m) => (m.name?.value ?? '').toLowerCase());
+function getModifierNodes(networkNode) {
+  return networkNode.modifiers?.children ?? [];
 }
 
-/**
- * 仅提取完全无修饰符的纯域名，防止静默丢弃 $important / $third-party 等修饰符语义
- */
+function getModifierNames(networkNode) {
+  return getModifierNodes(networkNode).map((m) => (m.name?.value ?? '').toLowerCase());
+}
+
 function extractPureDomainFromAst(networkNode) {
   if (getModifierNames(networkNode).length > 0) return null;
   const pattern = networkNode.pattern?.value ?? '';
@@ -113,9 +161,9 @@ function extractPureDomainFromAst(networkNode) {
   return isValidDomain(domain) ? domain : null;
 }
 
-function extractCosmeticBodyText(cosmeticNode, generatedText) {
+function extractCosmeticBodyText(cosmeticNode, generatedText = '') {
   const sep = cosmeticNode.separator?.value ?? '';
-  if (sep) {
+  if (sep && generatedText) {
     const idx = generatedText.indexOf(sep);
     if (idx !== -1) return generatedText.slice(idx + sep.length);
   }
@@ -129,7 +177,26 @@ function isLiteCompatibleNetwork(networkNode) {
 }
 
 function isUboCompatibleNetwork(networkNode) {
-  return !getModifierNames(networkNode).some((name) => ADG_ONLY_NET_MODIFIERS.has(name));
+  return !getModifierNames(networkNode).some(
+    (name) => ADG_ONLY_NET_MODIFIERS.has(name) || UBO_TRUSTED_ONLY_NET_MODIFIERS.has(name),
+  );
+}
+
+function isUbolCompatibleNetwork(networkNode) {
+  const pattern = networkNode.pattern?.value ?? '';
+  // MV3 DNR 正则配额极小且限制 RE2 语法，外部增量表跳过正则网络规则
+  if (pattern.startsWith('/') && pattern.endsWith('/') && pattern.length > 2) return false;
+
+  for (const mod of getModifierNodes(networkNode)) {
+    const name = (mod.name?.value ?? '').toLowerCase();
+    if (!UBOL_ALLOWED_MODIFIERS.has(name)) return false;
+    // DNR queryTransform 不支持正则型 removeparam=/.../
+    if (name === 'removeparam') {
+      const val = mod.value?.value ?? '';
+      if (val.startsWith('/') || val.startsWith('~/')) return false;
+    }
+  }
+  return true;
 }
 
 function isAdgCompatibleNetwork(networkNode) {
@@ -145,12 +212,22 @@ function isLiteCompatibleCosmetic(cosmeticNode, generatedText) {
   return !EXTENDED_CSS_RE.test(body);
 }
 
-function isUboCompatibleCosmetic(cosmeticNode) {
+function isUboCompatibleCosmetic(cosmeticNode, generatedText) {
   const sep = cosmeticNode.separator?.value ?? '';
   if (sep.includes('%') || sep.includes('$')) return false;
   if (cosmeticNode.syntax === AdblockSyntax.Adg && cosmeticNode.type === CosmeticRuleType.ScriptletInjectionRule) {
     return false;
   }
+  const body = extractCosmeticBodyText(cosmeticNode, generatedText);
+  if (TRUSTED_SCRIPTLET_RE.test(body)) return false;
+  return true;
+}
+
+function isUbolCompatibleCosmetic(cosmeticNode, generatedText) {
+  if (!isUboCompatibleCosmetic(cosmeticNode, generatedText)) return false;
+  const body = extractCosmeticBodyText(cosmeticNode, generatedText);
+  // Chromium MV3 不支持 Firefox 专属 HTML 过滤语法 (##^ / #@#^)
+  if (body.startsWith('^')) return false;
   return true;
 }
 
@@ -164,6 +241,24 @@ function isAdgCompatibleCosmetic(cosmeticNode, generatedText) {
   return true;
 }
 
+function isCompatible(item, text, target) {
+  if (item.category === RuleCategory.Network) {
+    if (target === 'adg') return isAdgCompatibleNetwork(item);
+    if (target === 'ubo') return isUboCompatibleNetwork(item);
+    if (target === 'ubol') return isUbolCompatibleNetwork(item);
+    if (target === 'lite') return isLiteCompatibleNetwork(item);
+    return false;
+  }
+  if (item.category === RuleCategory.Cosmetic) {
+    if (target === 'adg') return isAdgCompatibleCosmetic(item, text);
+    if (target === 'ubo') return isUboCompatibleCosmetic(item, text);
+    if (target === 'ubol') return isUbolCompatibleCosmetic(item, text);
+    if (target === 'lite') return isLiteCompatibleCosmetic(item, text);
+    return false;
+  }
+  return false;
+}
+
 function convertAndValidate(node, target) {
   let resultNodes = [node];
   try {
@@ -172,7 +267,7 @@ function convertAndValidate(node, target) {
       if (Array.isArray(res?.result) && res.result.length > 0) {
         resultNodes = res.result;
       }
-    } else if (target === 'ubo' && typeof RuleConverter?.convertToUbo === 'function') {
+    } else if ((target === 'ubo' || target === 'ubol') && typeof RuleConverter?.convertToUbo === 'function') {
       const res = RuleConverter.convertToUbo(node);
       if (Array.isArray(res?.result) && res.result.length > 0) {
         resultNodes = res.result;
@@ -190,16 +285,7 @@ function convertAndValidate(node, target) {
     } catch {
       continue;
     }
-
-    if (item.category === RuleCategory.Network) {
-      if (target === 'adg' && !isAdgCompatibleNetwork(item)) continue;
-      if (target === 'ubo' && !isUboCompatibleNetwork(item)) continue;
-      if (target === 'lite' && !isLiteCompatibleNetwork(item)) continue;
-      valid.push({ node: item, text });
-    } else if (item.category === RuleCategory.Cosmetic) {
-      if (target === 'adg' && !isAdgCompatibleCosmetic(item, text)) continue;
-      if (target === 'ubo' && !isUboCompatibleCosmetic(item)) continue;
-      if (target === 'lite' && !isLiteCompatibleCosmetic(item, text)) continue;
+    if (isCompatible(item, text, target)) {
       valid.push({ node: item, text });
     }
   }
@@ -257,9 +343,8 @@ export function compileBrowserArtifacts({
   globalAllowDomains,
   globalBadfilterDomains = new Set(),
 }) {
-  // 每端维护独立的 rawDomains / allowDomains / badfilterDomains，防止单端白名单跨端污染
-  const makeBucket = () => ({
-    rawDomains: new Set(dnsBlockedDomains),
+  const makeBucket = (includeDns = true) => ({
+    rawDomains: new Set(includeDns ? dnsBlockedDomains : []),
     allowDomains: new Set(globalAllowDomains),
     badfilterDomains: new Set(globalBadfilterDomains),
     net: new Set(),
@@ -269,9 +354,11 @@ export function compileBrowserArtifacts({
   });
 
   const buckets = {
-    ubo: makeBucket(),
-    adg: makeBucket(),
-    lite: makeBucket(),
+    ubo: makeBucket(true),
+    adg: makeBucket(true),
+    lite: makeBucket(true),
+    // uBOL 增量列表始终不混入全局 DNS 域名，确保严控体量在 MV3 限额内
+    ubol: makeBucket(false),
   };
 
   const stats = { fastPathDomains: 0, astParsed: 0, dropped: 0 };
@@ -312,13 +399,13 @@ export function compileBrowserArtifacts({
       const d = pureBad[1].toLowerCase();
       if (isValidDomain(d)) {
         b.badfilterDomains.add(d);
-        if (target !== 'lite') b.net.add(line);
+        // Lite 和 uBOL 均在编译期完成消解，不向输出写入 $badfilter
+        if (target !== 'lite' && target !== 'ubol') b.net.add(line);
         stats.fastPathDomains += 1;
       }
       return;
     }
 
-    // 复杂规则走 AGTree AST 解析与按需转换
     const node = safeParseRule(line, parseCache);
     if (!node || node.category === RuleCategory.Comment || node.category === RuleCategory.Empty) {
       stats.dropped += 1;
@@ -326,10 +413,9 @@ export function compileBrowserArtifacts({
     }
     stats.astParsed += 1;
 
-    // 原生同源不重复跑转换，跨源时执行 AST 转换与二次校验
     const needsConvert =
       (target === 'adg' && sourceGroup !== 'adguard') ||
-      (target === 'ubo' && sourceGroup !== 'ublock');
+      ((target === 'ubo' || target === 'ubol') && sourceGroup !== 'ublock');
 
     let candidates;
     if (needsConvert) {
@@ -342,21 +428,7 @@ export function compileBrowserArtifacts({
         stats.dropped += 1;
         return;
       }
-      if (node.category === RuleCategory.Network) {
-        const ok =
-          (target === 'ubo' && isUboCompatibleNetwork(node)) ||
-          (target === 'adg' && isAdgCompatibleNetwork(node)) ||
-          (target === 'lite' && isLiteCompatibleNetwork(node));
-        candidates = ok ? [{ node, text }] : [];
-      } else if (node.category === RuleCategory.Cosmetic) {
-        const ok =
-          (target === 'ubo' && isUboCompatibleCosmetic(node)) ||
-          (target === 'adg' && isAdgCompatibleCosmetic(node, text)) ||
-          (target === 'lite' && isLiteCompatibleCosmetic(node, text));
-        candidates = ok ? [{ node, text }] : [];
-      } else {
-        candidates = [];
-      }
+      candidates = isCompatible(node, text, target) ? [{ node, text }] : [];
     }
 
     if (candidates.length === 0) {
@@ -387,29 +459,39 @@ export function compileBrowserArtifacts({
     }
   }
 
-  const routeMap = [
-    { group: 'ublock', targets: ['ubo'], contents: (downloaded.ublock ?? []).map((f) => f.content) },
-    { group: 'adguard', targets: ['adg'], contents: (downloaded.adguard ?? []).map((f) => f.content) },
-    { group: 'abp_pc', targets: ['ubo'], contents: (downloaded.abp_pc ?? []).map((f) => f.content) },
-    { group: 'abp_mobile', targets: ['ubo', 'adg', 'lite'], contents: (downloaded.abp_mobile ?? []).map((f) => f.content) },
-    { group: 'allow', targets: ['ubo', 'adg', 'lite'], contents: (downloaded.allow ?? []).map((f) => f.content) },
-    { group: 'static', targets: ['ubo', 'adg', 'lite'], contents: [staticContent] },
-  ];
+  const groupTargets = {
+    ublock: ['ubo'],
+    adguard: ['adg'],
+    abp_pc: ['ubo'],
+    abp_mobile: ['ubo', 'adg', 'lite'],
+    allow: ['ubo', 'adg', 'lite'],
+  };
 
-  for (const { group, targets, contents } of routeMap) {
-    for (const content of contents) {
-      if (!content) continue;
-      // 单文件级 AST 缓存：避免多目标共享同一份源文件时重复解析相同行，处理完立即释放内存
+  for (const [group, baseTargets] of Object.entries(groupTargets)) {
+    for (const file of downloaded[group] ?? []) {
+      if (!file?.content) continue;
+      // 标记了 ubol: true 的源自动追加 ubol 编译目标，免去重复下载
+      const targets = file.ubol ? [...baseTargets, 'ubol'] : baseTargets;
       const fileParseCache = new Map();
       for (const target of targets) {
         const envKey = target === 'adg' ? 'adguard' : target;
-        const lines = preprocessLines(content, envKey);
-        for (const line of lines) {
+        for (const line of preprocessLines(file.content, envKey)) {
           ingestLine(line, target, group, fileParseCache);
         }
       }
       fileParseCache.clear();
     }
+  }
+
+  if (staticContent) {
+    const staticCache = new Map();
+    for (const target of ['ubo', 'adg', 'lite', 'ubol']) {
+      const envKey = target === 'adg' ? 'adguard' : target;
+      for (const line of preprocessLines(staticContent, envKey)) {
+        ingestLine(line, target, 'static', staticCache);
+      }
+    }
+    staticCache.clear();
   }
 
   function finalizeBucket(b) {
@@ -434,6 +516,7 @@ export function compileBrowserArtifacts({
   return {
     filterRules: finalizeBucket(buckets.ubo),
     filterLiteRules: finalizeBucket(buckets.lite),
+    filterUbolRules: finalizeBucket(buckets.ubol),
     adguardRules: finalizeBucket(buckets.adg),
     adguardElementRules: [
       ...[...buckets.adg.elem].sort(),

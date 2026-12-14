@@ -148,3 +148,87 @@ test('abp_pc 仅分发给 uBO，不混入 AdGuard 综合与元素产物', () => 
   assert.equal(res.adguardRules.includes('||pc-only-ad.example.com^'), false);
   assert.equal(res.adguardElementRules.includes('pc.example.com##.desktop-sidebar-ad'), false);
 });
+
+test('uBO 与 uBOL 均剔除非受信任源语法（uritransform、urlskip、replace、trusted-*）', () => {
+  const res = compileBrowserArtifacts({
+    downloaded: {
+      ublock: [
+        {
+          ubol: true,
+          content: [
+            '$uritransform=/#Echobox=[\\d]{10}$//,to=iltalehti.fi|hs.fi',
+            '.php?*&p=http$doc,to=awin1.com,urlskip=?p',
+            '.php?*&ued=http$doc,to=awin1.com,urlskip=?ued',
+            '||example.com/api$replace=/foo/bar/',
+            'example.com##+js(trusted-click-element, button.accept)',
+            'example.com##+js(set-constant, ads, false)',
+            '||normal-ad.example.com/ad.js$script',
+          ].join('\n'),
+        },
+      ],
+      adguard: [],
+      abp_pc: [],
+      abp_mobile: [],
+      allow: [],
+    },
+    staticContent: '',
+    dnsBlockedDomains: new Set(),
+    globalAllowDomains: new Set(),
+  });
+
+  for (const list of [res.filterRules, res.filterUbolRules]) {
+    assert.equal(list.some((r) => r.includes('uritransform')), false);
+    assert.equal(list.some((r) => r.includes('urlskip')), false);
+    assert.equal(list.some((r) => r.includes('replace=')), false);
+    assert.equal(list.some((r) => r.includes('trusted-click-element')), false);
+    assert.ok(list.includes('example.com##+js(set-constant, ads, false)'));
+    assert.ok(list.includes('||normal-ad.example.com/ad.js$script'));
+  }
+});
+
+test('filter-ubol.txt 仅收录 ubol: true 源与 static，剔除 MV3 不支持语法并保留过程式元素过滤', () => {
+  const res = compileBrowserArtifacts({
+    downloaded: {
+      ublock: [],
+      adguard: [],
+      abp_pc: [
+        {
+          ubol: false,
+          content: '||should-not-enter-ubol.example.com^',
+        },
+        {
+          ubol: true,
+          content: [
+            '||cn-ad.example.com/banner.js$script,3p',
+            '||track.example.com^$removeparam=utm_source',
+            '||track.example.com^$removeparam=/^utm_/',
+            '||bad.example.com^$csp=script-src none',
+            '/^https:\\/\\/ad\\.[a-z]+\\.com\\/$/$script',
+            'example.com##div:has-text(广告)',
+            'example.com##^script:has-text(adblock)',
+          ].join('\n'),
+        },
+      ],
+      abp_mobile: [],
+      allow: [],
+    },
+    staticContent: '||static-ubol.example.com^',
+    dnsBlockedDomains: new Set(['dns-should-not-enter-ubol.net']),
+    globalAllowDomains: new Set(),
+  });
+
+  // 仅收录标记 ubol: true 的源与 static.txt，不含未标记源和 DNS 域名
+  assert.ok(res.filterUbolRules.includes('||static-ubol.example.com^'));
+  assert.ok(res.filterUbolRules.includes('||cn-ad.example.com/banner.js$script,3p'));
+  assert.ok(res.filterUbolRules.includes('||track.example.com^$removeparam=utm_source'));
+  assert.ok(res.filterUbolRules.includes('example.com##div:has-text(广告)'));
+
+  assert.equal(res.filterUbolRules.includes('||should-not-enter-ubol.example.com^'), false);
+  assert.equal(res.filterUbolRules.includes('||dns-should-not-enter-ubol.net^'), false);
+
+  // 剔除 MV3 DNR 不支持的正则 removeparam、$csp、正则网络规则与 ##^ HTML 过滤
+  assert.equal(res.filterUbolRules.some((r) => r.includes('removeparam=/')), false);
+  assert.equal(res.filterUbolRules.some((r) => r.includes('$csp=')), false);
+  assert.equal(res.filterUbolRules.some((r) => r.startsWith('/^https:')), false);
+  assert.equal(res.filterUbolRules.some((r) => r.includes('##^')), false);
+});

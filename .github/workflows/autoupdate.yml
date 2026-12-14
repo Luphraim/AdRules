@@ -83,7 +83,7 @@ jobs:
           fi
 
           CHANGED=false
-          for f in filter.txt filter-lite.txt adguard.txt adguard-element.txt adguard-dns.txt dns.txt hosts; do
+          for f in filter.txt filter-lite.txt filter-ubol.txt adguard.txt adguard-element.txt adguard-dns.txt dns.txt hosts; do
             if ! git cat-file -e "origin/release:${f}" 2>/dev/null; then
               CHANGED=true
               break

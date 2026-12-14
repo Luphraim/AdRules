@@ -4,6 +4,12 @@ export const TARGET_ENVS = {
     'env_chromium',
     'cap_user_stylesheet',
   ]),
+  ubol: new Set([
+    'ext_ubol',
+    'env_chromium',
+    'env_mv3',
+    'cap_user_stylesheet',
+  ]),
   adguard: new Set([
     'adguard',
     'adguard_app_android',
